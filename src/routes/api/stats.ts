@@ -1,4 +1,4 @@
-import type { RequestHandlerOutput } from '@sveltejs/kit'
+import type { RequestEvent, RequestHandlerOutput } from '@sveltejs/kit'
 import { api } from '$lib/util'
 
 type Repository = {
@@ -23,8 +23,16 @@ type ApiResponse = {
   }
 }
 
-export async function get(): Promise<RequestHandlerOutput> {
-  const token = process.env.GITHUB_TOKEN
+export async function get({ platform }: RequestEvent): Promise<RequestHandlerOutput> {
+  const token = platform ? platform.env.GITHUB_TOKEN : process.env.GITHUB_TOKEN
+
+  if (!token) {
+    return {
+      status: 503,
+      headers: { 'Cache-Control': 'no-store' },
+      body: { message: 'Repository statistics require a GITHUB_TOKEN secret.' },
+    }
+  }
 
   const authors = new Set()
   const languages = new Set()
@@ -64,6 +72,7 @@ export async function get(): Promise<RequestHandlerOutput> {
       },
       {
         Authorization: `Bearer ${token}`,
+        'User-Agent': 'uanl-repo-search',
       }
     )
 
@@ -84,7 +93,7 @@ export async function get(): Promise<RequestHandlerOutput> {
     status: 200,
     headers: {
       'Content-Type': 'application/json',
-      'Cache-Control': 'max-age=300, s-maxage=86400, stale-while-revalidate',
+      'Cache-Control': 'public, max-age=300, s-maxage=86400',
     },
     body: {
       authors: authors.size,

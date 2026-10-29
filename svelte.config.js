@@ -1,4 +1,4 @@
-import adapter from '@sveltejs/adapter-vercel'
+import adapter from '@sveltejs/adapter-cloudflare'
 import preprocess from 'svelte-preprocess'
 import path from 'path'
 
@@ -12,10 +12,7 @@ const config = {
   preprocess: preprocess(),
 
   kit: {
-    adapter: adapter({
-      edge: true,
-      split: true
-    }),
+    adapter: adapter(),
 
     prerender: {
       default: true,
