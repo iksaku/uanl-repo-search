@@ -18,13 +18,23 @@ npm init svelte@next my-app
 
 ## Developing
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+Install dependencies with pnpm 12.16.1:
 
 ```bash
-npm run dev
+pnpm install
+```
+
+The `packageManager` field pins pnpm. During installation, pnpm also downloads Node.js 26 LTS
+and records the exact runtime version and checksum in `pnpm-lock.yaml`. Project scripts and
+`pnpm exec node` use that runtime; no separate Node version manager is needed.
+
+Start a development server:
+
+```bash
+pnpm dev
 
 # or start the server and open the app in a new browser tab
-npm run dev -- --open
+pnpm dev --open
 ```
 
 ## Building
@@ -32,9 +42,10 @@ npm run dev -- --open
 To create a production version of your app:
 
 ```bash
-npm run build
+ENABLE_VC_BUILD=1 pnpm build
 ```
 
-You can preview the production build with `npm run preview`.
+The existing Vercel adapter's `edge` and `split` options require `ENABLE_VC_BUILD=1`.
+You can preview the production build with `pnpm preview` and type-check with `pnpm check`.
 
 > To deploy your app, you may need to install an [adapter](https://kit.svelte.dev/docs/adapters) for your target environment.

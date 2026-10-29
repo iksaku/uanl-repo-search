@@ -1,6 +1,14 @@
 {
   "name": "uanl-repo-search-svelte",
   "version": "0.0.1",
+  "packageManager": "pnpm@12.16.1",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^26.13.0",
+      "onFail": "download"
+    }
+  },
   "scripts": {
     "dev": "svelte-kit dev",
     "build": "svelte-kit build",
