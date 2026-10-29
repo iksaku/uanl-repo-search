@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
+echo 'Using the orb-provided Node.js and Yarn Classic:'
+node --version
+yarn --version
+
+echo 'Installing locked development dependencies and generating SvelteKit types...'
+started_at=$SECONDS
+yarn install --frozen-lockfile --non-interactive --production=false
+echo "Dependencies ready in $((SECONDS - started_at))s"
+
+if [[ ! -f .env ]]; then
+  cp -- .env.example .env
+fi
+
+echo "Orb setup finished in ${SECONDS}s"

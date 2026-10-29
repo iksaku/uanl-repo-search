@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Runtime secrets arrive after setup; never copy them into the shared snapshot.
+if [[ -z "${GITHUB_TOKEN:-}" ]]; then
+  echo 'No project GITHUB_TOKEN supplied. Set it as an Amp project secret (or in .env) for /api/stats.'
+fi

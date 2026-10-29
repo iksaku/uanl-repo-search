@@ -10,3 +10,5 @@ node_modules
 .output
 .idea
 /.vercel_build_output
+/.amp/portals/
+/.amp/in/
