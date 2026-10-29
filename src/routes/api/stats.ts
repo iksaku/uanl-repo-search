@@ -17,7 +17,7 @@ type ApiResponse = {
       nodes: Repository[]
       pageInfo: {
         hasNextPage: boolean
-        endCursor: string
+        endCursor: string | null
       }
     }
   }
@@ -41,8 +41,8 @@ export async function get(): Promise<RequestHandlerOutput> {
     } = await api.post<ApiResponse>(
       'https://api.github.com/graphql',
       {
-        query: `query {
-          search(first: 100, query: "topic:uanl", type: REPOSITORY) {
+        query: `query ($after: String) {
+          search(first: 100, after: $after, query: "topic:uanl", type: REPOSITORY) {
             repositoryCount
             nodes {
               ... on Repository {
@@ -60,6 +60,7 @@ export async function get(): Promise<RequestHandlerOutput> {
             }
           }
         }`,
+        variables: { after: cursor.endCursor },
       },
       {
         Authorization: `Bearer ${token}`,
