@@ -1,104 +1,41 @@
 import type { RequestEvent, RequestHandlerOutput } from '@sveltejs/kit'
-import { api } from '$lib/util'
-
-type Repository = {
-  owner: {
-    id: string
-  }
-  primaryLanguage: {
-    id: string
-  }
-}
-
-type ApiResponse = {
-  data: {
-    search: {
-      repositoryCount: number
-      nodes: Repository[]
-      pageInfo: {
-        hasNextPage: boolean
-        endCursor: string | null
-      }
-    }
-  }
-}
+import { fetchStatistics, STATISTICS_SEARCH, unavailable } from '$lib/server/stats'
 
 export async function get({ platform }: RequestEvent): Promise<RequestHandlerOutput> {
-  const token = platform ? platform.env.GITHUB_TOKEN : process.env.GITHUB_TOKEN
-
-  if (!token) {
-    return {
-      status: 503,
-      headers: { 'Cache-Control': 'no-store' },
-      body: { message: 'Repository statistics require a GITHUB_TOKEN secret.' },
+  let response: Response
+  if (platform?.env.STATS) {
+    try {
+      response = await platform.env.STATS.getByName(STATISTICS_SEARCH).fetch('https://statistics/')
+    } catch {
+      response = unavailable('Repository statistics are temporarily unavailable.')
     }
-  }
-
-  const authors = new Set()
-  const languages = new Set()
-  let repositories = 0
-
-  let cursor = {
-    hasNextPage: false,
-    endCursor: null,
-  }
-
-  do {
-    const {
-      data: { search },
-    } = await api.post<ApiResponse>(
-      'https://api.github.com/graphql',
-      {
-        query: `query ($after: String) {
-          search(first: 100, after: $after, query: "topic:uanl", type: REPOSITORY) {
-            repositoryCount
-            nodes {
-              ... on Repository {
-                owner {
-                  id
-                }
-                primaryLanguage {
-                  id
-                }
-              }
-            }
-            pageInfo {
-              hasNextPage
-              endCursor
-            }
-          }
-        }`,
-        variables: { after: cursor.endCursor },
-      },
-      {
-        Authorization: `Bearer ${token}`,
-        'User-Agent': 'uanl-repo-search',
-      }
+  } else if (platform) {
+    // Never bypass the shared cache on a misconfigured Worker.
+    response = unavailable(
+      platform.env.GITHUB_TOKEN
+        ? 'Repository statistics require a STATS Durable Object binding.'
+        : 'Repository statistics require a GITHUB_TOKEN secret.'
     )
-
-    repositories = search.repositoryCount
-
-    for (const repository of search.nodes) {
-      authors.add(repository.owner.id)
-
-      if (repository.primaryLanguage) {
-        languages.add(repository.primaryLanguage.id)
-      }
+  } else if (!process.env.GITHUB_TOKEN) {
+    response = unavailable('Repository statistics require a GITHUB_TOKEN secret.')
+  } else {
+    // Framework-only development has no Durable Objects. Use Wrangler for SWR.
+    try {
+      response = new Response(JSON.stringify(await fetchStatistics(process.env.GITHUB_TOKEN)), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      })
+    } catch {
+      response = unavailable('Repository statistics are temporarily unavailable.')
     }
+  }
 
-    cursor = search.pageInfo
-  } while (cursor.hasNextPage)
-
+  const headers: Record<string, string> = {}
+  response.headers.forEach((value, name) => {
+    headers[name] = value
+  })
   return {
-    status: 200,
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'public, max-age=300, s-maxage=86400',
-    },
-    body: {
-      authors: authors.size,
-      languages: languages.size,
-      repositories,
-    },
+    status: response.status,
+    headers,
+    body: await response.json(),
   }
 }

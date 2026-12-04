@@ -6,6 +6,9 @@ declare namespace App {
   interface Platform {
     env: {
       GITHUB_TOKEN?: string
+      STATS?: {
+        getByName(name: string): { fetch(url: string): Promise<Response> }
+      }
     }
   }
 }

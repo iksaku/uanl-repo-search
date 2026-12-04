@@ -16,7 +16,7 @@
     "preview": "svelte-kit preview",
     "preview:cloudflare": "pnpm build && wrangler dev",
     "prepare": "svelte-kit sync",
-    "test": "node --test",
+    "test": "pnpm build && node --test",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-check --tsconfig ./tsconfig.json --watch",
     "lint": "prettier --ignore-path .gitignore --check --plugin-search-dir=. . && eslint --ignore-path .gitignore .",

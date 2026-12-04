@@ -1,8 +1,12 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "uanl-repo-search",
-  "main": ".svelte-kit/cloudflare/_worker.js",
+  "main": "worker.js",
   "compatibility_date": "2026-10-23",
+  "durable_objects": {
+    "bindings": [{ "name": "STATS", "class_name": "StatisticsCache" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StatisticsCache"] }],
   "assets": {
     "directory": ".svelte-kit/cloudflare",
     "binding": "ASSETS",
