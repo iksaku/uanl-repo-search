@@ -60,6 +60,27 @@ The adapter is pinned to `1.0.0-next.23` to match this project's SvelteKit prere
 adapters require a framework upgrade; that is separate from this hosting migration. Wrangler
 is current and runs the generated Worker on the local Cloudflare runtime.
 
+### Dependency maintenance
+
+SvelteKit is pinned to the tested prerelease, and `pnpm-workspace.yaml` retains its Vite 2
+plugin: stable plugin 1.x requires Vite 3. Current SvelteKit, Svelte, and adapter releases need
+a coordinated framework migration, not a lockfile-only update. The old Vite stack still has
+audit findings, including its explicitly constrained Rollup version.
+
+Keep ESLint 8, TypeScript ESLint 5, and TypeScript 5.1 together with the Svelte 3 lint processor.
+TypeScript ESLint 8 produces false unused-import and missing-declaration diagnostics in this
+setup; its migration needs a newer Svelte lint integration. Svelte Check 4 and the Svelte
+Prettier plugin 4 also require newer Svelte. Tailwind 4 needs a CSS/PostCSS migration.
+
+Tailwind 3 includes line-clamp utilities; no separate plugin is required. There is no Svelte
+preprocessing configuration because components use plain JavaScript. Image imports are SVGs,
+which the removed image plugin never processed; the favicon uses the SVG directly.
+
+Run `pnpm audit` after dependency updates. GitHub alert totals and package-manager findings
+are not interchangeable, and a successful build does not establish that every advisory is
+inapplicable. The lint command also reports existing formatting and source-rule violations;
+dependency updates do not reformat or rewrite unrelated application code.
+
 ### Local preview
 
 ```bash

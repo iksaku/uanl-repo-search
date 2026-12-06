@@ -14,7 +14,7 @@ export default function () {
         name: 'dotenv',
 
         config: () => {
-            dotenv.config()
+            dotenv.config({ quiet: true })
         }
     }
 }

@@ -1,5 +1,9 @@
 engineStrict: true
 
+# SvelteKit next.355 uses Vite 2; the stable 1.x plugin requires Vite 3.
+overrides:
+  '@sveltejs/kit>@sveltejs/vite-plugin-svelte': 1.0.0-next.49
+
 allowBuilds:
   esbuild: true
   sharp: true
@@ -7,5 +11,5 @@ allowBuilds:
   workerd: true
 
 minimumReleaseAgeExclude:
-  - miniflare@5.20261023.2-beta
-  - wrangler@4.155.0
+  - miniflare@5.20261201.0-beta
+  - wrangler@4.171.0
