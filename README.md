@@ -1,161 +1,98 @@
-# create-svelte
+# Repositorios UANL
 
-Everything you need to build a Svelte project, powered by [`create-svelte`](https://github.com/sveltejs/kit/tree/master/packages/create-svelte).
+Spanish-language discovery of GitHub repositories tagged `uanl`, built with **TanStack Start
+and SolidJS**, hosted as one Cloudflare Worker with Static Assets and a SQLite Durable Object.
 
-## Creating a project
-
-If you're seeing this, you've probably already done this step. Congrats!
-
-```bash
-# create a new project in the current directory
-npm init svelte@next
-
-# create a new project in my-app
-npm init svelte@next my-app
-```
-
-> Note: the `@next` is temporary
-
-## Developing
-
-Install dependencies with pnpm 12.16.1:
+## Development
 
 ```bash
-pnpm install
-```
-
-The `packageManager` field pins pnpm. During installation, pnpm also downloads Node.js 26 LTS
-and records the exact runtime version and checksum in `pnpm-lock.yaml`. Project scripts and
-`pnpm exec node` use that runtime; no separate Node version manager is needed.
-
-Start a development server:
-
-```bash
+pnpm install --frozen-lockfile
 pnpm dev
-
-# or start the server and open the app in a new browser tab
-pnpm dev --open
 ```
 
-## Building
+The package manager is pinned to pnpm 12.16.1. Its runtime management installs Node.js 26 LTS
+from the version and checksum in `pnpm-lock.yaml`; project scripts use that runtime.
 
-To create a production version of your app:
+Vite's Cloudflare plugin runs server routes and Durable Objects in the local Workers runtime,
+including during development. Repository search runs **in the browser**, calls GitHub's public
+REST search directly, and needs no token. Text filters append `topic:uanl`; sorting is performed
+by GitHub. Infinite scrolling requests 100 results per page and deduplicates by repository ID.
+
+For statistics, set the server-only `GITHUB_TOKEN` environment variable or copy `.env.example`
+to an untracked `.env` and fill it in. Wrangler loads only the required secret named in
+`wrangler.jsonc`. Never use a `VITE_` prefix for secrets. Without a token, statistics return 503
+but repository search still works. Local state is stored under ignored `.wrangler/`.
+
+## Checks and local production preview
 
 ```bash
 pnpm build
-```
-
-The Cloudflare adapter produces `.svelte-kit/cloudflare`: a prerendered homepage, static assets,
-and a Worker for `/api/stats`. No GitHub token is needed at build time. Run `pnpm check` for
-type checks and `pnpm test` for the statistics and Worker routing regression tests.
-
-## Cloudflare Workers
-
-The deployment target is Workers with Static Assets, configured in `wrangler.jsonc`. Static
-files are served directly; `/api/*` runs the Worker. The generated `_worker.js` is excluded
-from public assets by `static/.assetsignore`. The `worker.js` entrypoint exports the generated
-SvelteKit Worker and the `StatisticsCache` Durable Object class.
-
-The adapter is pinned to `1.0.0-next.23` to match this project's SvelteKit prerelease. Newer
-adapters require a framework upgrade; that is separate from this hosting migration. Wrangler
-is current and runs the generated Worker on the local Cloudflare runtime.
-
-### Dependency maintenance
-
-SvelteKit is pinned to the tested prerelease, and `pnpm-workspace.yaml` retains its Vite 2
-plugin: stable plugin 1.x requires Vite 3. Current SvelteKit, Svelte, and adapter releases need
-a coordinated framework migration, not a lockfile-only update. The old Vite stack still has
-audit findings, including its explicitly constrained Rollup version.
-
-Keep ESLint 8, TypeScript ESLint 5, and TypeScript 5.1 together with the Svelte 3 lint processor.
-TypeScript ESLint 8 produces false unused-import and missing-declaration diagnostics in this
-setup; its migration needs a newer Svelte lint integration. Svelte Check 4 and the Svelte
-Prettier plugin 4 also require newer Svelte. Tailwind 4 needs a CSS/PostCSS migration.
-
-Tailwind 3 includes line-clamp utilities; no separate plugin is required. There is no Svelte
-preprocessing configuration because components use plain JavaScript. Image imports are SVGs,
-which the removed image plugin never processed; the favicon uses the SVG directly.
-
-Run `pnpm audit` after dependency updates. GitHub alert totals and package-manager findings
-are not interchangeable, and a successful build does not establish that every advisory is
-inapplicable. The lint command also reports existing formatting and source-rule violations;
-dependency updates do not reformat or rewrite unrelated application code.
-
-### Local preview
-
-```bash
+pnpm check
+pnpm lint
+pnpm test
+pnpm audit
 pnpm preview:cloudflare
 ```
 
-This builds the app and starts Wrangler locally without deploying or requiring a Cloudflare
-account. Set `GITHUB_TOKEN` in your environment or an untracked `.env` file for statistics.
-Wrangler loads only the required secret named in `wrangler.jsonc` from those sources. Ordinary
-`pnpm dev` uses the same environment variable or `.env` and fetches statistics directly without
-SWR. Use the Wrangler preview to exercise Durable Objects; its local SQLite state persists
-under the ignored `.wrangler/` directory. `pnpm preview` is a framework-only preview.
+`pnpm build` generates the file route tree, client assets in `dist/client`, and the Worker in
+`dist/server`. No GitHub token or network data fetch is required to build. `pnpm check`
+regenerates Workers binding/runtime types and checks TypeScript. The compatible TypeScript 6
+package exposes `tsc6`, not `tsc`. `pnpm test` builds and runs cache and built-Worker HTTP tests.
+`pnpm preview` also serves the production build using the Cloudflare Vite integration.
 
-Repository search remains client-side and needs no token. In production, `/api/stats` uses the
-`STATS` binding to reach one SQLite-backed Durable Object named for the search, `topic:uanl is:public`.
-Only public repositories contribute to the totals, regardless of what the token can read.
-The object reads `GITHUB_TOKEN` from the Worker secret and stores the last complete snapshot:
+The stable dependency set is Start 1.170.1, Solid Router 1.170.44, Solid 1.9.20, Vite 8.4.1,
+vite-plugin-solid 2.11.17, and Cloudflare Vite plugin 1.72.1. **Do not upgrade Solid to 2 alone:**
+this stable Router and Solid plugin require Solid 1. Peer dependency checks are strict.
+Tailwind stays on 3; this migration does not redesign the UI or introduce TanStack Query.
 
-- Statistics remain fresh for 24 hours. The first visitor after that triggers one background
-  refresh; concurrent visitors receive the saved counts until every GitHub page succeeds.
-- Refresh failures retain the previous snapshot. Persisted cooldowns start at one minute and
-  double up to one hour, or longer when GitHub's `Retry-After` or exhausted-quota reset requires
-  it. A cooldown is written before each refresh so restarts cannot immediately retry it.
-- Refreshes and retries are request-driven: there are no recurring alarms, timers, or GitHub
-  calls when the site is unused. The first-ever request waits for the initial fill; without a
-  snapshot, failures return a non-cacheable HTTP 503 with `Retry-After`.
-- Fresh responses allow five-minute browser caching. Stale responses require browser
-  revalidation. Both are private to bypass the adapter's independent edge cache;
-  `X-Stats-Updated-At` reports the snapshot timestamp. Cached stats remain available if the
-  token is missing; an empty cache without credentials returns HTTP 503.
+## Worker and statistics contract
 
-The SQLite backend works on Workers Free. Each request reaching the object consumes a Durable
-Object request, including cache hits; this is separate from GitHub's rate limit. Normal idle
-objects do not consume active duration. No separate KV namespace is needed.
+- `src/routes/api/stats.ts` is a TanStack Start **server route**, forwarding GET requests through
+  `STATS`. It returns the Durable Object's Response without reserializing it. The token and
+  GraphQL code stay server-only. A missing binding or failed object request returns JSON 503
+  with `Cache-Control: no-store`; it never bypasses the shared cache.
+- `src/server.ts` is Start's supported custom server entry. It delegates to Start and exports
+  the existing `StatisticsCache` class in the **same Worker**. Framework 404 responses use
+  `no-store`, including missing assets. The obsolete Svelte adapter/cache workarounds are gone.
+- `wrangler.jsonc` retains Worker name `uanl-repo-search`, binding `STATS`, class `StatisticsCache`,
+  and migration `v1` with `new_sqlite_classes: ["StatisticsCache"]`. There is no new namespace,
+  renamed class, separate Worker, or additional migration.
+- The object's name stays `topic:uanl is:public`; its `statistics` key and snapshot/cooldown
+  storage format are unchanged. Counts include only public repositories regardless of token
+  permissions. No production data transformation is required.
+- Statistics are fresh for 24 hours. The first visitor after that starts one background refresh;
+  concurrent visitors receive the saved snapshot until all GitHub pages succeed. The first-ever
+  request waits for the initial fill.
+- Failures retain previous counts and a persisted retry guard: one minute doubling up to an hour,
+  or longer when GitHub's `Retry-After` or exhausted-quota reset requires it. Refreshes and retries
+  are request-driven, not recurring alarms or GitHub calls while the site is idle.
+- GET `/api/stats` (also with a trailing slash) returns `{ authors, languages, repositories }`.
+  Fresh responses have `private, max-age=300`; stale responses have `private, no-cache`.
+  `ETag` and `X-Stats-Updated-At` identify the saved snapshot. Missing credentials without a saved
+  snapshot return non-cacheable JSON 503. A cold upstream failure also supplies `Retry-After`.
+  Cached statistics remain available without credentials.
 
-### Deployment preparation
+## Deployment preparation
 
-Validate the deployment bundle without publishing:
+Validate packaging without publishing:
 
 ```bash
 pnpm build
 pnpm exec wrangler deploy --dry-run
 ```
 
-For a future deployment, authenticate Wrangler with your Cloudflare account or configure
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in your deployment environment. For the
-**first deployment** to `workers.dev`, supply the required `GITHUB_TOKEN` Worker secret alongside
-the code. A local environment variable alone does not set a deployed secret. Have your secret
-manager export `GITHUB_TOKEN` first; do not paste the token into a command or commit an env file.
+The Cloudflare Vite plugin writes `.wrangler/deploy/config.json`, pointing Wrangler at
+`dist/server/wrangler.json`. **Use that generated configuration:** do not force the source
+`wrangler.jsonc` with `--config` for production preview or deployment. It describes source code,
+not the built Start modules and asset directory. Never edit generated output.
 
-The following Bash command **publishes** the Worker. It writes only the GitHub token to a
-private temporary file, not the entire environment, and removes the file on exit:
+For a separately authorized deployment, authenticate Wrangler with the intended account or set
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the deployment environment, then build and
+run `pnpm exec wrangler deploy`. Later deployments inherit the existing `GITHUB_TOKEN` Worker
+secret. A first-ever deployment needs that secret provisioned alongside the code using your
+secret manager and Wrangler's secrets-file workflow; a local environment variable does not set
+a deployed secret. Do not commit `.env`, `.dev.vars`, or `dist/server/.dev.vars`.
 
-```bash
-(
-  set -eu
-  pnpm build
-  secrets_file=$(mktemp "${TMPDIR:-/tmp}/uanl-secrets.XXXXXXXX")
-  trap 'rm -f "$secrets_file"' EXIT
-  pnpm exec node -e '
-    const { GITHUB_TOKEN } = process.env
-    if (!GITHUB_TOKEN?.trim()) throw new Error("Export GITHUB_TOKEN before deploying")
-    process.stdout.write(JSON.stringify({ GITHUB_TOKEN }))
-  ' > "$secrets_file"
-  pnpm exec wrangler deploy --secrets-file "$secrets_file"
-)
-```
-
-The first deployment also applies the `v1` migration in `wrangler.jsonc` to create the
-SQLite-backed `StatisticsCache` class and its `STATS` binding. No manually provisioned database
-or additional token is needed. Local previews and deployment dry runs do not create account
-resources.
-
-Later deployments inherit the existing secret: use `pnpm build && pnpm exec wrangler deploy`.
-For Cloudflare's Git integration, use `pnpm install --frozen-lockfile && pnpm build` as the
-build command and `pnpm exec wrangler deploy` as the deploy command. Connecting the repository
-enables deployments on pushes, so do that only when ready. Neither a `workers.dev` deployment
-nor this configuration moves the existing domain or removes Vercel.
+Keep the existing Worker identity and migration history when deploying. Local tests and dry
+runs do not verify production account permissions, stored data, domains, or deployment cutover.
+Connecting Cloudflare's Git integration can deploy on push and requires separate approval.

@@ -6,7 +6,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 echo 'Using the pinned pnpm package manager:'
 pnpm --version
 
-echo 'Installing locked dependencies, Node LTS, and generating SvelteKit types...'
+echo 'Installing locked dependencies and Node LTS...'
 started_at=$SECONDS
 NODE_ENV=development pnpm install --frozen-lockfile
 pnpm exec node --version

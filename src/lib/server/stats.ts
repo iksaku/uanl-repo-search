@@ -27,8 +27,7 @@ type CachedStatistics = {
   failures: number
 }
 
-// The small part of the Durable Object API this cache uses. Keeping this structural
-// avoids bringing modern Workers types into this project's older TypeScript toolchain.
+// The storage and lifecycle contract used by this cache, also exercised by its unit tests.
 type CacheContext = {
   storage: {
     get<T>(key: string): Promise<T | undefined>
@@ -60,7 +59,7 @@ class GitHubError extends Error {
         ? Number.isFinite(seconds)
           ? Date.now() + seconds * 1000
           : Date.parse(retryAfter) || 0
-        : 0
+        : 0,
     )
   }
 }
@@ -105,9 +104,9 @@ export async function fetchStatistics(token: string): Promise<Statistics> {
       })
 
       if (!response.ok) throw new GitHubError(response)
-      const result: ApiResponse = await response.json().catch(() => {
+      const result = (await response.json().catch(() => {
         throw new GitHubError(response)
-      })
+      })) as ApiResponse
       const search = result.data?.search
       // GraphQL can return HTTP 200 with rate-limit errors or partial data.
       if (result.errors?.length || !search) throw new GitHubError(response)
@@ -180,7 +179,7 @@ export class StatisticsCache {
     if (!snapshot) {
       return unavailable(
         'Repository statistics are temporarily unavailable.',
-        this.cached.refreshAfter
+        this.cached.refreshAfter,
       )
     }
 
@@ -205,7 +204,7 @@ export class StatisticsCache {
 
     let next: CachedStatistics
     try {
-      const statistics = await fetchStatistics(this.env.GITHUB_TOKEN)
+      const statistics = await fetchStatistics(this.env.GITHUB_TOKEN!)
       const updatedAt = Date.now()
       next = {
         snapshot: { statistics, updatedAt },
@@ -218,16 +217,34 @@ export class StatisticsCache {
         refreshAfter: Math.max(
           this.cached.refreshAfter,
           Date.now() + backoff,
-          error instanceof GitHubError ? error.retryAt : 0
+          error instanceof GitHubError ? error.retryAt : 0,
         ),
       }
       console.warn(
         'Statistics refresh failed; next eligible retry:',
-        new Date(next.refreshAfter).toISOString()
+        new Date(next.refreshAfter).toISOString(),
       )
     }
 
     await this.context.storage.put('statistics', next)
     this.cached = next
+  }
+}
+
+export async function statisticsResponse(env: {
+  GITHUB_TOKEN?: string
+  STATS?: { getByName(name: string): { fetch(url: string): Promise<Response> } }
+}): Promise<Response> {
+  if (!env.STATS) {
+    return unavailable(
+      env.GITHUB_TOKEN
+        ? 'Repository statistics require a STATS Durable Object binding.'
+        : 'Repository statistics require a GITHUB_TOKEN secret.',
+    )
+  }
+  try {
+    return await env.STATS.getByName(STATISTICS_SEARCH).fetch('https://statistics/')
+  } catch {
+    return unavailable('Repository statistics are temporarily unavailable.')
   }
 }

@@ -1,124 +1,70 @@
-import type { Readable } from 'svelte/store'
-import { derived, get, writable } from 'svelte/store'
-import { api } from './util'
+import { createSignal } from 'solid-js'
+import { api } from './util.ts'
 
-type Repository = {
+export type Repository = {
   id: number
   name: string
   full_name: string
-  description: string
-  owner: {
-    login: string
-    avatar_url: string
-  }
+  description: string | null
+  owner: { login: string; avatar_url: string }
   html_url: string
   stargazers_count: number
-  language?: string
-  license?: {
-    spdx_id: string
-  }
+  language?: string | null
+  license?: { spdx_id: string } | null
 }
 
-type ApiResponse = {
-  total_count: number
-  items: Repository[]
-}
+type Filters = { q: string; sort?: string; order?: string }
+type ApiResponse = { total_count: number; items: Repository[] }
+const perPage = 100
 
-export const filters = writable({
-  q: '',
-  sort: undefined,
-  order: undefined,
-})
+// Each mounted page owns its search; no mutable state is shared across SSR requests.
+export function useSearch() {
+  const [filters, setFilters] = createSignal<Filters>({ q: '' })
+  const [repositories, setRepositories] = createSignal<Repository[]>([])
+  const [isLoading, setLoading] = createSignal(false)
+  const [error, setError] = createSignal(false)
+  const [currentPage, setCurrentPage] = createSignal(0)
+  const [totalPages, setTotalPages] = createSignal(0)
+  let activeFilters: Filters = { q: '' }
 
-const per_page = 100
-
-type Store = {
-  pagination: {
-    total: number
-    current: number
-    hasMorePages(): boolean
-  }
-  repositories: Map<Repository['id'], Repository>
-  isLoading: boolean
-}
-
-const store = writable<Store>({
-  pagination: {
-    total: 0,
-    current: 0,
-    hasMorePages() {
-      return this.total > this.current
-    },
-  },
-  repositories: new Map(),
-  isLoading: false,
-})
-
-type SearchFn = Readable<Store> & {
-  freshFetch: () => Promise<void>
-  loadMore: () => Promise<void>
-}
-
-export function useSearch(): SearchFn {
-  async function fetchRepositories(page = 1): Promise<void> {
-    store.update((store) => {
-      store.pagination.current = page
-      store.isLoading = true
-
-      return store
-    })
-
-    const params = get(filters)
-
-    const response = await api.get<ApiResponse>('https://api.github.com/search/repositories', {
-      ...params,
-      q: `${params.q} topic:uanl`.trim(),
-      page,
-      per_page,
-    })
-
-    store.update((store) => {
-      store.pagination.total = Math.ceil(response.total_count / per_page)
-
-      response.items.forEach((repo) => {
-        store.repositories.set(repo.id, repo)
+  async function fetchRepositories(page: number) {
+    setLoading(true)
+    setError(false)
+    try {
+      const response = await api.get<ApiResponse>('https://api.github.com/search/repositories', {
+        ...activeFilters,
+        q: `${activeFilters.q} topic:uanl`.trim(),
+        page,
+        per_page: perPage,
       })
-
-      store.isLoading = false
-
-      return store
-    })
-  }
-
-  async function freshFetch(): Promise<void> {
-    const state = get(store)
-
-    if (state.isLoading) {
-      return
+      const merged = new Map(repositories().map((repo) => [repo.id, repo]))
+      response.items.forEach((repo) => merged.set(repo.id, repo))
+      setRepositories([...merged.values()])
+      setCurrentPage(page)
+      setTotalPages(Math.ceil(response.total_count / perPage))
+    } catch {
+      setError(true)
+    } finally {
+      setLoading(false)
     }
-
-    store.update((store) => {
-      store.repositories.clear()
-
-      return store
-    })
-
-    await fetchRepositories()
   }
 
-  async function loadMore(): Promise<void> {
-    const state = get(store)
-
-    if (state.isLoading || !state.pagination.hasMorePages()) {
-      return
-    }
-
-    await fetchRepositories(state.pagination.current + 1)
+  async function freshFetch() {
+    if (isLoading()) return
+    activeFilters = { ...filters() }
+    setRepositories([])
+    setCurrentPage(0)
+    setTotalPages(0)
+    await fetchRepositories(1)
   }
 
-  return {
-    subscribe: store.subscribe,
-    freshFetch,
-    loadMore,
+  const hasMorePages = () => currentPage() < totalPages()
+  async function loadMore() {
+    if (isLoading() || !hasMorePages()) return
+    await fetchRepositories(currentPage() + 1)
   }
+
+  return { filters, setFilters, repositories, isLoading, error, hasMorePages, freshFetch, loadMore }
 }
+
+export type Search = ReturnType<typeof useSearch>
